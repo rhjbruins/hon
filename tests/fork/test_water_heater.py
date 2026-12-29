@@ -43,6 +43,13 @@ def command(parameters: dict[str, Any]) -> dict[str, Any]:
     return {"description": "", "protocolType": "MQTT", "parameters": parameters}
 
 
+SLOTS = {
+    f"opp{period}Eco{edge}Time{slot}": "00:00"
+    for period in (1, 2)
+    for slot in (1, 2, 3)
+    for edge in ("Start", "End")
+}
+
 # Cut down from the commands of a Haier HP80M8-9 (fork issue #3). hOn lists the
 # holiday program first, so pyhon selects it. The settings command has
 # mandatory schedule values that pyhon can only send empty.
@@ -55,6 +62,7 @@ COMMANDS: dict[str, Any] = {
                     "minimumValue": "0",
                     "maximumValue": "1",
                 },
+                **{key: fixed("") for key in (*SLOTS, "operationName")},
                 "opp1EcoStartTime1": {**fixed(""), "fixedValue": None},
                 "opp1EcoDays": {**TEMPERATURE, "mandatory": 1, "defaultValue": "00"},
                 "tempSel": TEMPERATURE,
@@ -346,3 +354,111 @@ async def test_entity_reports_a_rejected_command(
         pytest.raises(HomeAssistantError),
     ):
         await call(hass, service)
+
+
+async def test_power_switch(
+    hass: HomeAssistant, config_entry: MockConfigEntry, fake_hon: FakeHon
+) -> None:
+    api = HeaterApi(machMode="2")
+    await setup_heater(hass, config_entry, fake_hon, api)
+    switch = {"entity_id": "switch.heater_power"}
+    assert hass.states.get(switch["entity_id"]).state == "on"
+
+    await hass.services.async_call("switch", "turn_off", switch, blocking=True)
+    await hass.async_block_till_done()
+    assert [(s["command"], s["parameters"]) for s in api.sent] == [
+        ("setParameters", {"onOffStatus": "0"})
+    ]
+    assert hass.states.get(switch["entity_id"]).state == "off"
+    assert hass.states.get(HEATER).state == "off"
+
+    await hass.services.async_call("switch", "turn_on", switch, blocking=True)
+    await hass.async_block_till_done()
+    assert api.sent[1:] == [start("ECO", "2", "46")]
+    assert hass.states.get(switch["entity_id"]).state == "on"
+    assert hass.states.get(HEATER).state == "eco"
+
+
+SCHEDULE = "text.heater_eco_schedule"
+# As an HP250M7-F9 reports the slots 00:00-06:00 and 19:30-23:45
+REPORTED_SLOTS = {
+    **SLOTS,
+    "opp2EcoStartTime1": "19:30",
+    "opp2EcoEndTime1": "23:45",
+    "opp2EcoEndTime2": "06:00",
+}
+
+
+async def set_schedule(hass: HomeAssistant, value: str) -> None:
+    await hass.services.async_call(
+        "text", "set_value", {"entity_id": SCHEDULE, "value": value}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+
+async def test_eco_schedule(
+    hass: HomeAssistant, config_entry: MockConfigEntry, fake_hon: FakeHon
+) -> None:
+    # Slots of the other days, which only the app can set
+    slots = {**REPORTED_SLOTS, "opp1EcoStartTime1": "12:00", "opp1EcoEndTime1": "14:00"}
+    api = HeaterApi(machMode="2", **slots)
+    await setup_heater(hass, config_entry, fake_hon, api)
+    assert hass.states.get(SCHEDULE).state == "00:00-06:00, 19:30-23:45"
+
+    await set_schedule(hass, "22:00 - 23:45,1:15-6:30")
+
+    # Only the slots: no other setting is sent along
+    assert [(s["command"], s["parameters"]) for s in api.sent] == [
+        (
+            "setParameters",
+            {
+                **SLOTS,
+                "opp1EcoStartTime1": "12:00",
+                "opp1EcoEndTime1": "14:00",
+                "opp2EcoStartTime1": "01:15",
+                "opp2EcoEndTime1": "06:30",
+                "opp2EcoStartTime2": "22:00",
+                "opp2EcoEndTime2": "23:45",
+                "operationName": "grSetEcoTime",
+            },
+        )
+    ]
+    assert hass.states.get(SCHEDULE).state == "01:15-06:30, 22:00-23:45"
+
+    await set_schedule(hass, "")
+    assert hass.states.get(SCHEDULE).state == ""
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "nonsense",
+        "06:10-07:00",
+        "24:00-24:15",
+        "22:00-06:00",
+        "01:00-03:00, 02:00-04:00",
+        "01:00-02:00, 03:00-04:00, 05:00-06:00, 07:00-08:00",
+    ],
+)
+async def test_eco_schedule_refuses_other_times(
+    hass: HomeAssistant, config_entry: MockConfigEntry, fake_hon: FakeHon, value: str
+) -> None:
+    api = HeaterApi(machMode="2", **REPORTED_SLOTS)
+    await setup_heater(hass, config_entry, fake_hon, api)
+    with pytest.raises(HomeAssistantError):
+        await set_schedule(hass, value)
+    assert not api.sent
+
+
+@pytest.mark.parametrize("state", [{"machMode": "1"}, {"onOffStatus": "0"}])
+async def test_eco_schedule_needs_eco_mode(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    fake_hon: FakeHon,
+    state: dict[str, str],
+) -> None:
+    api = HeaterApi(**{"machMode": "2", **REPORTED_SLOTS, **state})
+    await setup_heater(hass, config_entry, fake_hon, api)
+    with pytest.raises(HomeAssistantError):
+        await set_schedule(hass, "01:00-05:00")
+    assert not api.sent

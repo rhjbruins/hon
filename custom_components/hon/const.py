@@ -27,6 +27,7 @@ PLATFORMS: list[str] = [
     "light",
     "lock",
     "water_heater",
+    "text",
 ]
 
 APPLIANCES: dict[str, str] = {

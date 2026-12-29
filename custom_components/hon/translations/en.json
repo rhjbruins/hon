@@ -2833,6 +2833,9 @@
             },
             "hood": {
                 "name": "Hood"
+            },
+            "power": {
+                "name": "Power"
             }
         },
         "binary_sensor": {
@@ -3200,6 +3203,11 @@
                     "auto": "Auto",
                     "vacation": "Vacation"
                 }
+            }
+        },
+        "text": {
+            "eco_schedule": {
+                "name": "Eco schedule"
             }
         }
     },

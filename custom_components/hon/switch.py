@@ -9,13 +9,18 @@ from homeassistant.core import callback
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.core import HomeAssistant
+from pyhon.appliance import HonAppliance
 from pyhon.parameter.base import HonParameter
 from pyhon.parameter.range import HonParameterRange
 
 from . import wine_cellar
 from .const import DOMAIN
 from .entity import HonEntity
-from .util import oven_runs_program, unique_entities
+from .util import (
+    oven_runs_program,
+    switch_heat_pump_water_heater,
+    unique_entities,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -43,6 +48,11 @@ class HonControlSwitchEntityDescription(SwitchEntityDescription):
 
 @dataclass(frozen=True)
 class HonControlWhSwitchEntityDescription(HonControlSwitchEntityDescription):
+    pass
+
+
+@dataclass(frozen=True)
+class HonHeatPumpWaterHeaterSwitchEntityDescription(HonControlSwitchEntityDescription):
     pass
 
 
@@ -440,6 +450,17 @@ SWITCHES: dict[str, tuple[SwitchEntityDescription, ...]] = {
             off_value=0,
         ),
     ),
+    "HW": (
+        HonHeatPumpWaterHeaterSwitchEntityDescription(
+            key="onOffStatus",
+            name="Power",
+            icon="mdi:power-standby",
+            turn_on_key="startProgram",
+            translation_key="power",
+            on_value=1,
+            off_value=0,
+        ),
+    ),
     "FRE": (
         HonSwitchEntityDescription(
             key="quickModeZ2",
@@ -460,6 +481,18 @@ SWITCHES["WD"] = unique_entities(SWITCHES["WD"], SWITCHES["WM"])
 SWITCHES["WD"] = unique_entities(SWITCHES["WD"], SWITCHES["TD"])
 
 
+def _controllable(
+    device: HonAppliance, description: HonControlSwitchEntityDescription
+) -> bool:
+    if isinstance(description, HonHeatPumpWaterHeaterSwitchEntityDescription):
+        return description.turn_on_key in device.commands
+    return (
+        device.get(description.key) is not None
+        or description.turn_on_key in device.commands
+        or description.turn_off_key in device.commands
+    )
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
@@ -474,16 +507,10 @@ async def async_setup_entry(
                     continue
                 entity = HonConfigSwitchEntity(hass, entry, device, description)
             elif isinstance(description, HonControlSwitchEntityDescription):
-                if not (
-                    device.get(description.key) is not None
-                    or description.turn_on_key in list(device.commands)
-                    or description.turn_off_key in list(device.commands)
-                ):
+                if not _controllable(device, description):
                     continue
-                control = (
-                    HonControlWhSwitchEntity
-                    if isinstance(description, HonControlWhSwitchEntityDescription)
-                    else HonControlSwitchEntity
+                control = CONTROL_SWITCHES.get(
+                    type(description), HonControlSwitchEntity
                 )
                 entity = control(hass, entry, device, description)
             elif isinstance(description, HonSwitchEntityDescription):
@@ -639,6 +666,18 @@ class HonControlWhSwitchEntity(HonControlSwitchEntity):
                 continue
 
 
+class HonHeatPumpWaterHeaterSwitchEntity(HonControlSwitchEntity):
+    """The power of a heat pump water heater, which has no stop program."""
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await switch_heat_pump_water_heater(self._device, True)
+        self.coordinator.async_set_updated_data({})
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await switch_heat_pump_water_heater(self._device, False)
+        self.coordinator.async_set_updated_data({})
+
+
 class HonConfigSwitchEntity(HonEntity, SwitchEntity):
     entity_description: HonConfigSwitchEntityDescription
 
@@ -683,3 +722,10 @@ class HonConfigSwitchEntity(HonEntity, SwitchEntity):
         self._attr_is_on = self.is_on
         if update:
             self.schedule_update_ha_state()
+
+
+# Switches that are controlled in another way than HonControlSwitchEntity does
+CONTROL_SWITCHES: dict[type, type[HonControlSwitchEntity]] = {
+    HonControlWhSwitchEntityDescription: HonControlWhSwitchEntity,
+    HonHeatPumpWaterHeaterSwitchEntityDescription: HonHeatPumpWaterHeaterSwitchEntity,
+}
