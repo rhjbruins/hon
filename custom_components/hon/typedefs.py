@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     from homeassistant.components.select import SelectEntityDescription
     from homeassistant.components.sensor import SensorEntityDescription
     from homeassistant.components.switch import SwitchEntityDescription
+    from homeassistant.components.text import TextEntityDescription
 
     from .binary_sensor import HonBinarySensorEntityDescription
     from .button import HonButtonEntity, HonDataArchive, HonDeviceInfo
@@ -60,6 +61,7 @@ HonEntityDescription = Union[
     "LockEntityDescription",
     "ButtonEntityDescription",
     "SwitchEntityDescription",
+    "TextEntityDescription",
     "SensorEntityDescription",
     "SelectEntityDescription",
     "NumberEntityDescription",

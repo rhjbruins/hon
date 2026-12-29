@@ -3,6 +3,7 @@ from contextlib import suppress
 
 from homeassistant.exceptions import HomeAssistantError
 from pyhon.appliance import HonAppliance
+from pyhon.exceptions import ApiError
 from pyhon.parameter.range import HonParameterRange
 from pyhon.typedefs import Parameter
 
@@ -95,4 +96,37 @@ async def start_heat_pump_water_heater(
         target.value = min(
             max(target.min + steps * target.step, target.min), target.max
         )
-    await program.send()
+    try:
+        await program.send()
+    except ApiError as error:
+        raise HomeAssistantError("hOn didn't accept the command") from error
+
+
+async def switch_heat_pump_water_heater(device: HonAppliance, turn_on: bool) -> None:
+    """Switch a heat pump water heater on in the mode it was in, or off.
+
+    There is no stop program, so off sends the power setting on its own, the way the
+    hOn app does it.
+    """
+    if turn_on:
+        # Vacation mode needs dates, so it can't be started again
+        vacation = device.get("machMode") == 4
+        await start_heat_pump_water_heater(device, "auto" if vacation else None)
+        return
+    await set_heat_pump_water_heater(device, {"onOffStatus": "0"})
+
+
+async def set_heat_pump_water_heater(
+    device: HonAppliance, values: dict[str, str]
+) -> None:
+    """Change only these settings, the way the hOn app does it."""
+    settings = device.commands.get("settings")
+    if settings is None or not values.keys() <= settings.parameters.keys():
+        raise HomeAssistantError("The water heater doesn't offer this setting")
+    if not await settings.api.send_command(device, "setParameters", values, {}):
+        raise HomeAssistantError("hOn didn't accept the command")
+    # Shown until the heater reports its settings again
+    reported = device.attributes.get("parameters", {})
+    for key, value in values.items():
+        if key in reported:
+            reported[key].update(value, shield=True)

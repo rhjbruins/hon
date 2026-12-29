@@ -15,6 +15,7 @@ from custom_components.hon.number import NUMBERS
 from custom_components.hon.select import SELECTS
 from custom_components.hon.sensor_descriptions import SENSORS
 from custom_components.hon.switch import SWITCHES
+from custom_components.hon.text import TEXTS
 from custom_components.hon.water_heater import WATER_HEATERS
 
 entities = {
@@ -28,6 +29,7 @@ entities = {
     "select": SELECTS,
     "sensor": SENSORS,
     "switch": SWITCHES,
+    "text": TEXTS,
     "water_heater": WATER_HEATERS,
 }
 

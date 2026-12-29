@@ -20,12 +20,11 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from pyhon.appliance import HonAppliance
-from pyhon.exceptions import ApiError
 from pyhon.parameter.range import HonParameterRange
 
 from .const import DOMAIN, HW_MACH_MODE
 from .entity import HonEntity
-from .util import start_heat_pump_water_heater
+from .util import start_heat_pump_water_heater, switch_heat_pump_water_heater
 
 STATE_AUTO = "auto"
 STATE_VACATION = "vacation"
@@ -173,34 +172,17 @@ class HonWaterHeaterEntity(HonEntity, WaterHeaterEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Switch the heater on in the mode it was in."""
-        program = self._program()
-        if program == "vac":
-            program = "auto"
-        await self._start_program(program, self.native_target_temperature)
+        await switch_heat_pump_water_heater(self._device, True)
+        self.coordinator.async_set_updated_data({})
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Switch the heater off.
-
-        There is no stop program, so the power setting is sent on its own, the way
-        the hOn app does it.
-        """
-        settings = self._device.commands.get("settings")
-        if settings is None or "onOffStatus" not in settings.parameters:
-            raise HomeAssistantError("The water heater can't be switched off remotely")
-        if not await settings.api.send_command(
-            self._device, "setParameters", {"onOffStatus": "0"}, {}
-        ):
-            raise HomeAssistantError("hOn didn't accept the command")
-        if power := self._device.attributes.get("parameters", {}).get("onOffStatus"):
-            power.update("0", shield=True)
+        """Switch the heater off."""
+        await switch_heat_pump_water_heater(self._device, False)
         self.coordinator.async_set_updated_data({})
 
     async def _start_program(
         self, program: str | None, temperature: float | None
     ) -> None:
         """Start a program. Mode and target temperature are always sent together."""
-        try:
-            await start_heat_pump_water_heater(self._device, program, temperature)
-        except ApiError as error:
-            raise HomeAssistantError("hOn didn't accept the command") from error
+        await start_heat_pump_water_heater(self._device, program, temperature)
         self.coordinator.async_set_updated_data({})
