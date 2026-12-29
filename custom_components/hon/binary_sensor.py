@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from typing import Any
 
 from homeassistant.components.binary_sensor import (
     BinarySensorEntityDescription,
@@ -9,6 +10,7 @@ from homeassistant.components.binary_sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import callback, HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from pyhon.attributes import HonAttribute
 
 from .const import DOMAIN
 from .entity import HonEntity
@@ -23,25 +25,36 @@ class HonBinarySensorEntityDescription(BinarySensorEntityDescription):
 
 
 BINARY_SENSORS: dict[str, tuple[HonBinarySensorEntityDescription, ...]] = {
+    # The long keys are kept because they are part of the entities' unique ids
     "HW": (
-            HonBinarySensorEntityDescription(
+        HonBinarySensorEntityDescription(
             key="attributes.parameters.sterilizationCurrentStatus",
             name="Sterilization Status",
             device_class=BinarySensorDeviceClass.RUNNING,
-            on_value=0,
-            icon="mdi:thermometer-water",),
-            HonBinarySensorEntityDescription(
+            on_value=1,
+            icon="mdi:thermometer-water",
+        ),
+        HonBinarySensorEntityDescription(
             key="attributes.parameters.electricHeatingCurrentStatus",
             name="Electric heater",
             device_class=BinarySensorDeviceClass.RUNNING,
-            on_value=0,
-            icon="mdi:electric-switch",),            
-            HonBinarySensorEntityDescription(
+            on_value=1,
+            icon="mdi:heating-coil",
+        ),
+        HonBinarySensorEntityDescription(
             key="attributes.parameters.compressorHeatingCurrentStatus",
-            name="Backup heater",
+            name="Compressor",
             device_class=BinarySensorDeviceClass.RUNNING,
-            on_value=0,
-            icon="mdi:heating-coil",),
+            on_value=1,
+            icon="mdi:heat-pump",
+        ),
+        HonBinarySensorEntityDescription(
+            key="boostStatus",
+            name="Boost",
+            device_class=BinarySensorDeviceClass.RUNNING,
+            on_value=1,
+            icon="mdi:rocket-launch",
+        ),
     ),
     "WM": (
         HonBinarySensorEntityDescription(
@@ -353,16 +366,14 @@ class HonBinarySensorEntity(HonEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return bool(
-            self._device.get(self.entity_description.key, "")
-            == self.entity_description.on_value
-        )
+        value: Any = self._device.get(self.entity_description.key, "")
+        # A key with a path to a parameter gives the parameter, not its value
+        if isinstance(value, HonAttribute):
+            value = value.value
+        return bool(value == self.entity_description.on_value)
 
     @callback
     def _handle_coordinator_update(self, update: bool = True) -> None:
-        self._attr_native_value = (
-            self._device.get(self.entity_description.key, "")
-            == self.entity_description.on_value
-        )
+        self._attr_native_value = self.is_on
         if update:
             self.async_write_ha_state()

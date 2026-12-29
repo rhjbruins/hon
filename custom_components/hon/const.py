@@ -21,7 +21,7 @@ PLATFORMS: list[str] = [
     "fan",
     "light",
     "lock",
-    "water_heater"
+    "water_heater",
 ]
 
 APPLIANCES: dict[str, str] = {
@@ -130,12 +130,12 @@ WASHING_PR_PHASE: dict[int, str] = {
     27: "washing",
 }
 
-
-WH_MODE: dict[int,str]= {
-    0: "auto",
-    1: "eco",
-    2: "elec",
-    3: "vac"
+# Program names of the heat pump water heater ("HW") by machMode
+HW_MODE: dict[int, str] = {
+    1: "auto",
+    2: "eco",
+    3: "elec",
+    4: "vac",
 }
 
 MACH_MODE: dict[int, str] = {

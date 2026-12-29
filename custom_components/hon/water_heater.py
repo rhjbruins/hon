@@ -1,199 +1,211 @@
+"""Control of heat pump water heaters (hOn appliance type "HW")."""
+
 import logging
-from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.water_heater import (
-    DEFAULT_MIN_TEMP,
-    DEFAULT_MAX_TEMP,
+    STATE_ECO,
+    STATE_ELECTRIC,
     WaterHeaterEntity,
     WaterHeaterEntityFeature,
-    WaterHeaterEntityDescription
 )
-from homeassistant.const import (
-    ATTR_ENTITY_ID,
-    ATTR_TEMPERATURE,
-    CONF_NAME,
-    SERVICE_TURN_OFF,
-    SERVICE_TURN_ON,
-    STATE_OFF,
-    STATE_ON,
-    STATE_UNAVAILABLE,
-    STATE_UNKNOWN,
-)
-
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_TEMPERATURE,
+    PRECISION_WHOLE,
+    STATE_OFF,
     UnitOfTemperature,
 )
-from homeassistant.helpers.event import async_track_state_change_event
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.core import HomeAssistant
 from pyhon.appliance import HonAppliance
+from pyhon.commands import HonCommand
+from pyhon.exceptions import ApiError
 from pyhon.parameter.range import HonParameterRange
 
-from .const import DOMAIN, WH_MODE
+from .const import DOMAIN, HW_MODE
 from .entity import HonEntity
 
 _LOGGER = logging.getLogger(__name__)
 
+STATE_AUTO = "auto"
+STATE_VACATION = "vacation"
 
-@dataclass(frozen=True)
-class HonWaterHeaterEntityDescription(WaterHeaterEntityDescription):
-    pass
-    # mode: HVACMode = HVACMode.AUTO
+# hOn program name -> Home Assistant operation mode
+OPERATION_MODES: dict[str, str] = {
+    "auto": STATE_AUTO,
+    "eco": STATE_ECO,
+    "elec": STATE_ELECTRIC,
+    "vac": STATE_VACATION,
+}
 
-
-WATERHEATERS: dict[
-    str, tuple[HonWaterHeaterEntityDescription, ...]
-] = {
+WATER_HEATERS: dict[str, tuple[EntityDescription, ...]] = {
     "HW": (
-        HonWaterHeaterEntityDescription(
-            key="settings",
-            name="Hotwater boiler",
-            icon="mdi:air-conditioner",
+        EntityDescription(
+            key="startProgram",
+            name="Water Heater",
+            icon="mdi:water-boiler",
             translation_key="water_heater",
         ),
-    )
-    }
+    ),
+}
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     entities = []
-    entity: HonWaterHeaterEntity
     for device in hass.data[DOMAIN][entry.unique_id]["hon"].appliances:
-        for description in WATERHEATERS.get(device.appliance_type, []):
-            if isinstance(description, HonWaterHeaterEntityDescription):
-                if description.key not in list(device.commands):
-                    continue
-                entity = HonWaterHeaterEntity(hass, entry, device, description)
-                continue  # type: ignore[unreachable]
-            entities.append(entity)
+        for description in WATER_HEATERS.get(device.appliance_type, ()):
+            if description.key not in device.commands:
+                continue
+            entities.append(HonWaterHeaterEntity(hass, entry, device, description))
     async_add_entities(entities)
 
 
 class HonWaterHeaterEntity(HonEntity, WaterHeaterEntity):
-    entity_description: HonWaterHeaterEntityDescription
-    _enable_turn_on_off_backwards_compatibility = False
+    """A heat pump water heater.
+
+    The "settings" command must never be sent as a whole: it also carries the eco
+    schedule, the silent hours and the vacation dates, and would overwrite them.
+    """
+
+    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    # The heater takes whole degrees, but reports a target of 53 as 52.8
+    _attr_precision = PRECISION_WHOLE
+    _attr_supported_features = (
+        WaterHeaterEntityFeature.TARGET_TEMPERATURE
+        | WaterHeaterEntityFeature.OPERATION_MODE
+        | WaterHeaterEntityFeature.ON_OFF
+    )
 
     def __init__(
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
         device: HonAppliance,
-        description: HonWaterHeaterEntityDescription,
+        description: EntityDescription,
     ) -> None:
-        super().__init__(hass, entry, device, description)
-
-        self._attr_temperature_unit = UnitOfTemperature.CELSIUS
-        self._set_temperature_bound()
-
-        self._attr_hvac_modes = []
-        for mode in device.settings["settings.machMode"].values:
-            self._attr_hvac_modes.append(WH_MODE[int(mode)])
-        self._attr_preset_modes = []
-
-        for mode in device.settings["startProgram.program"].values:
-            self._attr_preset_modes.append(mode)
-        
-        self._handle_coordinator_update(update=False)
-
-    def _set_temperature_bound(self) -> None:
-        temperature = self._device.settings["settings.tempSel"]
-        if not isinstance(temperature, HonParameterRange):
-            raise ValueError
-        self._attr_max_temp = temperature.max
-        self._attr_target_temperature_step = temperature.step
-        self._attr_min_temp = temperature.min
+        programs = device.commands["startProgram"].categories
+        # Vacation is only shown: the heater ignores it without start and end dates
+        self._attr_operation_list = [STATE_OFF] + [
+            mode
+            for program, mode in OPERATION_MODES.items()
+            if program in programs and mode != STATE_VACATION
+        ]
+        for program in programs.values():
+            temperature = program.parameters.get("tempSel")
+            if isinstance(temperature, HonParameterRange):
+                self._attr_min_temp = temperature.min
+                self._attr_max_temp = temperature.max
+                self._attr_target_temperature_step = temperature.step
+                break
+        super().__init__(hass, entry, device, description)  # type: ignore[arg-type]
 
     @property
-    def target_temperature(self) -> float | None:
-        """Return the temperature we try to reach."""
-        return self._device.get("tempSel", 0.0)
-
-    @property
-    def current_temperature(self) -> float | None:
-        """Return the current temperature."""
-        return self._device.get("temp", 0.0)
-
-    async def async_set_temperature(self, **kwargs: Any) -> None:
-        if (temperature := kwargs.get(ATTR_TEMPERATURE)) is None:
-            return
-        self._device.settings["settings.tempSel"].value = str(int(temperature))
-        await self._device.commands["settings"].send()
-        self.async_write_ha_state()
+    def available(self) -> bool:
+        """Return True if entity is available."""
+        return super().available and self._device.connection
 
     @callback
     def _handle_coordinator_update(self, update: bool = True) -> None:
+        self._attr_current_temperature = self._number("temp")
+        self._attr_target_temperature = self._number("tempSel")
+        self._attr_current_operation = self._operation()
         if update:
             self.async_write_ha_state()
 
-    @property
-    def current_operation(self):
-        """Return current operation ie. on, off."""
-        return STATE_ON
+    def _number(self, key: str) -> float | None:
+        try:
+            return float(self._device.get(key))
+        except (TypeError, ValueError):
+            return None
 
-    @property
-    def operation_list(self):
-        """Return the list of available fan modes."""
-        fan_modes = []
-        for mode in reversed(self._device.settings["settings.program"].values):
-            fan_modes.append(WH_MODE[int(mode)])
-        return fan_modes
+    def _is_off(self) -> bool:
+        return self._number("onOffStatus") == 0
 
+    def _program(self) -> str | None:
+        """Name of the program the heater reports to be in."""
+        mode = self._number("machMode")
+        return None if mode is None else HW_MODE.get(int(mode))
 
-    @property
-    def min_temp(self):
-        """Return the minimum targetable temperature."""
-        """If the min temperature is not set on the config, returns the HA default for Water Heaters."""
-        return self._attr_min_temp
+    def _operation(self) -> str | None:
+        if self._is_off():
+            return STATE_OFF
+        return OPERATION_MODES.get(self._program() or "")
 
-    @property
-    def max_temp(self):
-        """Return the maximum targetable temperature."""
-        """If the max temperature is not set on the config, returns the HA default for Water Heaters."""
-        return self._attr_max_temp
+    async def async_set_temperature(self, **kwargs: Any) -> None:
+        """Set the target temperature, optionally along with the operation mode."""
+        temperature = kwargs.get(ATTR_TEMPERATURE)
+        if temperature is None:
+            return
+        # A program start is the only way to set it, which also switches the heater on
+        if self._is_off():
+            raise HomeAssistantError(
+                "Switch the water heater on before setting its temperature"
+            )
+        if self._program() == "vac":
+            raise HomeAssistantError(
+                "The temperature can't be set while the water heater is on vacation"
+            )
+        await self._start_program(self._program(), temperature)
 
-    # async def async_set_operation_mode(self, operation_mode):
-    #     """Set new operation mode."""
-    #     self._current_operation = operation_mode
-    #     await self._async_control_heating()
+    async def async_set_operation_mode(self, operation_mode: str) -> None:
+        """Set the operation mode, which also switches the heater on."""
+        if operation_mode == STATE_OFF:
+            await self.async_turn_off()
+            return
+        program = next(k for k, v in OPERATION_MODES.items() if v == operation_mode)
+        await self._start_program(program, self._attr_target_temperature)
 
-    # async def async_added_to_hass(self):
-    #     """Run when entity about to be added."""
-    #     await super().async_added_to_hass()
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Switch the heater on in the mode it was in."""
+        program = self._program()
+        if program == "vac":
+            program = "auto"
+        await self._start_program(program, self._attr_target_temperature)
 
-    #     self.async_on_remove(
-    #         async_track_state_change_event(
-    #             self.hass, [self.sensor_entity_id], self._async_sensor_changed
-    #         )
-    #     )
-    #     self.async_on_remove(
-    #         async_track_state_change_event(
-    #             self.hass, [self.heater_entity_id], self._async_switch_changed
-    #         )
-    #     )
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Switch the heater off.
 
-    #     old_state = await self.async_get_last_state()
-    #     if old_state is not None:
-    #         if old_state.attributes.get(ATTR_TEMPERATURE) is not None:
-    #             self._target_temperature = float(old_state.attributes.get(ATTR_TEMPERATURE))
-    #         self._current_operation = old_state.state
+        There is no stop program, so the power setting is sent on its own, the way
+        the hOn app does it.
+        """
+        settings = self._device.commands.get("settings")
+        if settings is None or "onOffStatus" not in settings.parameters:
+            raise HomeAssistantError("The water heater can't be switched off remotely")
+        if not await settings.api.send_command(
+            self._device, "setParameters", {"onOffStatus": "0"}, {}
+        ):
+            raise HomeAssistantError("hOn didn't accept the command")
+        if power := self._device.attributes.get("parameters", {}).get("onOffStatus"):
+            power.update("0", shield=True)
+        self.coordinator.async_set_updated_data({})
 
-    #     temp_sensor = self.hass.states.get(self.sensor_entity_id)
-    #     if temp_sensor and temp_sensor.state not in (
-    #         STATE_UNAVAILABLE,
-    #         STATE_UNKNOWN,
-    #     ):
-    #         self._current_temperature = float(temp_sensor.state)
-
-    #     heater_switch = self.hass.states.get(self.heater_entity_id)
-    #     if heater_switch and heater_switch.state not in (
-    #         STATE_UNAVAILABLE,
-    #         STATE_UNKNOWN,
-    #     ):
-    #         self._attr_available = True
-    #     self.async_write_ha_state()
+    async def _start_program(
+        self, program: str | None, temperature: float | None
+    ) -> None:
+        """Start a program. Mode and target temperature are always sent together."""
+        start = self._device.commands["startProgram"]
+        if program not in start.categories or temperature is None:
+            raise HomeAssistantError(
+                "The water heater reports no known mode or target temperature"
+            )
+        start.category = program
+        command: HonCommand = self._device.commands["startProgram"]
+        # pyhOn restores the last command into whichever program is listed first, so
+        # that "auto" can be left with the mode number of "eco"
+        for key in ("machMode", "onOffStatus"):
+            command.parameters[key].reset()
+        target = command.parameters["tempSel"]
+        if isinstance(target, HonParameterRange):
+            target.value = min(max(round(temperature), target.min), target.max)
+        try:
+            sent = await command.send()
+        except ApiError as error:
+            raise HomeAssistantError("hOn didn't accept the command") from error
+        if not sent:
+            raise HomeAssistantError("hOn didn't accept the command")
+        self.coordinator.async_set_updated_data({})

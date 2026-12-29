@@ -1,5 +1,7 @@
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorEntity,
@@ -42,25 +44,73 @@ class HonConfigSensorEntityDescription(SensorEntityDescription):
 @dataclass(frozen=True)
 class HonSensorEntityDescription(SensorEntityDescription):
     option_list: dict[int, str] | None = None
+    value_fn: Callable[[Any], int | None] | None = None
+
+
+def twelfths_to_percent(value: Any) -> int | None:
+    """The heater reports its hot water in steps from 0 to 12."""
+    try:
+        return int(value) * 100 // 12
+    except (TypeError, ValueError):
+        return None
+
+
+def last_of_series(value: Any) -> int | None:
+    """Last entry of a series like "0;0;0;303;381", which is the current year."""
+    try:
+        return int(str(value).split(";")[-1])
+    except ValueError:
+        return None
 
 
 SENSORS: dict[str, tuple[SensorEntityDescription, ...]] = {
-
-    "HW": ( HonSensorEntityDescription(key="temp",
-        name="Boiler temp",
-        icon="mdi:thermometer",
-        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        device_class=SensorDeviceClass.TEMPERATURE,
-        state_class=SensorStateClass.MEASUREMENT,
-        translation_key="temperature"
+    "HW": (
+        HonSensorEntityDescription(
+            key="temp",
+            name="Boiler temp",
+            icon="mdi:thermometer",
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=SensorDeviceClass.TEMPERATURE,
+            state_class=SensorStateClass.MEASUREMENT,
+            translation_key="temperature",
         ),
-        HonSensorEntityDescription(key="remainingWaterLevel",
-        name="Remain Waterlevel",
-        icon="mdi:thermometer",
-        
-        device_class=SensorDeviceClass.BATTERY,
-        state_class=SensorStateClass.MEASUREMENT,
-        translation_key="percentage"
+        HonSensorEntityDescription(
+            key="remainingWaterLevel",
+            name="Remaining hot water",
+            icon="mdi:water-percent",
+            native_unit_of_measurement=PERCENTAGE,
+            state_class=SensorStateClass.MEASUREMENT,
+            value_fn=twelfths_to_percent,
+        ),
+        HonSensorEntityDescription(
+            key="energyConsumptionYearCp",
+            name="Compressor energy this year",
+            icon="mdi:heat-pump",
+            native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+            device_class=SensorDeviceClass.ENERGY,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            value_fn=last_of_series,
+        ),
+        HonSensorEntityDescription(
+            key="energyConsumptionYearEc",
+            name="Electric heater energy this year",
+            icon="mdi:heating-coil",
+            native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+            device_class=SensorDeviceClass.ENERGY,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            value_fn=last_of_series,
+        ),
+        HonSensorEntityDescription(
+            key="accumulatedHeatYear",
+            name="Heat produced this year",
+            icon="mdi:water-thermometer",
+            native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+            device_class=SensorDeviceClass.ENERGY,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            value_fn=last_of_series,
+        ),
+        HonSensorEntityDescription(
+            key="errors", name="Error", icon="mdi:math-log", translation_key="errors"
         ),
     ),
     "WM": (
@@ -853,6 +903,11 @@ class HonSensorEntity(HonEntity, SensorEntity):
     def _handle_coordinator_update(self, update: bool = True) -> None:
         """Handle updated data from the coordinator."""
         value = self._device.get(self.entity_description.key, "")
+        if self.entity_description.value_fn is not None:
+            self._attr_native_value = self.entity_description.value_fn(value)
+            if update:
+                self.async_write_ha_state()
+            return
         if self.entity_description.key == "programName":
             if not (options := self._device.settings.get("startProgram.program")):
                 raise ValueError

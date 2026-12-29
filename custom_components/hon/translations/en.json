@@ -2284,6 +2284,15 @@
             "light": {
                 "name": "Light"
             }
+        },
+        "water_heater": {
+            "water_heater": {
+                "name": "Water heater",
+                "state": {
+                    "auto": "Auto",
+                    "vacation": "Vacation"
+                }
+            }
         }
     },
     "config": {
