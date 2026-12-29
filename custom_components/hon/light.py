@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant
 from pyhon.appliance import HonAppliance
 from pyhon.parameter.range import HonParameterRange
 
+from . import wine_cellar
 from .const import DOMAIN
 from .entity import HonEntity
 
@@ -57,6 +58,8 @@ async def async_setup_entry(
 ) -> None:
     entities = []
     for device in hass.data[DOMAIN][entry.unique_id]["hon"].appliances:
+        if wine_cellar.cellar_zone(device):
+            continue  # the light belongs to a two-zone cellar's base device
         for description in LIGHTS.get(device.appliance_type, []):
             if (
                 description.key not in device.available_settings
@@ -82,11 +85,12 @@ class HonLightEntity(HonEntity, LightEntity):
         if not isinstance(light, HonParameterRange):
             raise ValueError()
         self._light_range = (light.min, light.max)
-        self._attr_supported_color_modes: set[ColorMode] = set()
+        # Home Assistant refuses to add a light that does not report its color mode
         if len(light.values) == 2:
-            self._attr_supported_color_modes.add(ColorMode.ONOFF)
+            self._attr_color_mode = ColorMode.ONOFF
         else:
-            self._attr_supported_color_modes.add(ColorMode.BRIGHTNESS)
+            self._attr_color_mode = ColorMode.BRIGHTNESS
+        self._attr_supported_color_modes = {self._attr_color_mode}
         self._command, self._parameter = description.key.split(".")
         super().__init__(hass, entry, device, description)
         self._handle_coordinator_update(update=False)
@@ -101,7 +105,7 @@ class HonLightEntity(HonEntity, LightEntity):
         light = self._device.settings.get(self.entity_description.key)
         if not isinstance(light, HonParameterRange):
             raise ValueError()
-        if ColorMode.BRIGHTNESS in self._attr_supported_color_modes:
+        if self._attr_color_mode == ColorMode.BRIGHTNESS:
             percent = int(100 / 255 * kwargs.get(ATTR_BRIGHTNESS, 128))
             light.value = round(light.max / 100 * percent)
             if light.value == light.min:
@@ -109,8 +113,8 @@ class HonLightEntity(HonEntity, LightEntity):
             self._attr_brightness = self.brightness
         else:
             light.value = light.max
-        await self._device.commands[self._command].send()
-        self.async_write_ha_state()
+        await self._device.commands[self._command].send_specific([self._parameter])
+        self.schedule_update_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Instruct the light to turn off."""
@@ -118,8 +122,8 @@ class HonLightEntity(HonEntity, LightEntity):
         if not isinstance(light, HonParameterRange):
             raise ValueError()
         light.value = light.min
-        await self._device.commands[self._command].send()
-        self.async_write_ha_state()
+        await self._device.commands[self._command].send_specific([self._parameter])
+        self.schedule_update_ha_state()
 
     @property
     def brightness(self) -> int | None:
@@ -136,7 +140,7 @@ class HonLightEntity(HonEntity, LightEntity):
         self._attr_is_on = self.is_on
         self._attr_brightness = self.brightness
         if update:
-            self.async_write_ha_state()
+            self.schedule_update_ha_state()
 
     @property
     def available(self) -> bool:

@@ -1,9 +1,9 @@
 import logging
-from pathlib import Path
 
 from homeassistant.components import persistent_notification
 from homeassistant.components.button import ButtonEntityDescription, ButtonEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.core import HomeAssistant
@@ -11,6 +11,7 @@ from pyhon.appliance import HonAppliance
 
 from .const import DOMAIN
 from .entity import HonEntity
+from .export import archive_link, archive_name, device_info
 from .typedefs import HonButtonType
 
 _LOGGER = logging.getLogger(__name__)
@@ -101,9 +102,8 @@ class HonDeviceInfo(HonEntity, ButtonEntity):
     async def async_press(self) -> None:
         title = f"{self._device.nick_name} Device Info"
         persistent_notification.create(
-            self._hass, f"````\n```\n{self._device.diagnose}\n```\n````", title
+            self._hass, f"````\n```\n{device_info(self._device)}\n```\n````", title
         )
-        _LOGGER.info(self._device.diagnose.replace(" ", "\u200B "))
 
 
 class HonDataArchive(HonEntity, ButtonEntity):
@@ -119,14 +119,18 @@ class HonDataArchive(HonEntity, ButtonEntity):
         self._attr_entity_registry_enabled_default = False
 
     async def async_press(self) -> None:
-        if (config_dir := self._hass.config.config_dir) is None:
-            raise ValueError("Missing Config Dir")
-        path = Path(config_dir) / "www"
-        data = await self._device.data_archive(path)
-        title = f"{self._device.nick_name} Data Archive"
+        if self.device_entry is None:
+            raise HomeAssistantError("The appliance has no device entry")
+        # Served by HonDataArchiveView when the link is opened
+        link = archive_link(self._hass, self.device_entry.id)
+        name = archive_name(self._device)
         text = (
-            f'<a href="/local/{data}" target="_blank">{data}</a> <br/><br/> '
-            f"Use this data for [GitHub Issues of Haier hOn](https://github.com/Andre0512/hon).<br/>"
-            f"Or add it to the [hon-test-data collection](https://github.com/Andre0512/hon-test-data)."
+            f'<a href="{link}" target="_blank">{name}</a> <br/><br/> '
+            "The link works for 10 minutes, for anyone who has it.<br/>"
+            "Use this data in [issues of this fork]"
+            "(https://github.com/corautem/hon-revived/issues),<br/>"
+            "or add it to the [hon-test-data collection]"
+            "(https://github.com/mmalolepszy/hon-test-data)."
         )
-        persistent_notification.create(self._hass, text, title)
+        title = f"{self._device.nick_name} Data Archive"
+        persistent_notification.async_create(self._hass, text, title)

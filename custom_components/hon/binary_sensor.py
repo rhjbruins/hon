@@ -7,8 +7,8 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import callback, HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
 from .entity import HonEntity
@@ -19,38 +19,26 @@ _LOGGER = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class HonBinarySensorEntityDescription(BinarySensorEntityDescription):
-    on_value: str | float = ""
+    on_value: str | float | tuple[str | float, ...] = ""
 
+
+CONNECTION = HonBinarySensorEntityDescription(
+    key="attributes.lastConnEvent.category",
+    name="Connection",
+    device_class=BinarySensorDeviceClass.CONNECTIVITY,
+    on_value="CONNECTED",
+    translation_key="connection",
+)
 
 BINARY_SENSORS: dict[str, tuple[HonBinarySensorEntityDescription, ...]] = {
-    "HW": (
-            HonBinarySensorEntityDescription(
-            key="attributes.parameters.sterilizationCurrentStatus",
-            name="Sterilization Status",
-            device_class=BinarySensorDeviceClass.RUNNING,
-            on_value=0,
-            icon="mdi:thermometer-water",),
-            HonBinarySensorEntityDescription(
-            key="attributes.parameters.electricHeatingCurrentStatus",
-            name="Electric heater",
-            device_class=BinarySensorDeviceClass.RUNNING,
-            on_value=0,
-            icon="mdi:electric-switch",),            
-            HonBinarySensorEntityDescription(
-            key="attributes.parameters.compressorHeatingCurrentStatus",
-            name="Backup heater",
-            device_class=BinarySensorDeviceClass.RUNNING,
-            on_value=0,
-            icon="mdi:heating-coil",),
-    ),
     "WM": (
+        CONNECTION,
         HonBinarySensorEntityDescription(
-            key="attributes.lastConnEvent.category",
-            name="Remote Control",
-            device_class=BinarySensorDeviceClass.CONNECTIVITY,
-            on_value="CONNECTED",
-            icon="mdi:remote",
-            translation_key="remote_control",
+            key="remoteCtrValid",
+            name="Remote Control Enabled",
+            on_value=1,
+            icon="mdi:remote-tv",
+            translation_key="remote_control_enabled",
         ),
         HonBinarySensorEntityDescription(
             key="doorLockStatus",
@@ -102,14 +90,37 @@ BINARY_SENSORS: dict[str, tuple[HonBinarySensorEntityDescription, ...]] = {
             name="Acqua Plus",
             translation_key="acqua_plus",
         ),
+        HonBinarySensorEntityDescription(
+            key="energySavingStatus",
+            name="Energy Saving Mode",
+            on_value=1,
+            icon="mdi:leaf",
+            translation_key="energy_saving",
+        ),
+        HonBinarySensorEntityDescription(
+            key="buzzerDisabled",
+            name="Buzzer Disabled",
+            on_value=1,
+            icon="mdi:volume-off",
+            translation_key="buzzer_disabled",
+        ),
+        HonBinarySensorEntityDescription(
+            key="lockStatus",
+            name="Child Lock",
+            device_class=BinarySensorDeviceClass.LOCK,
+            on_value=0,
+            icon="mdi:lock",
+            translation_key="child_lock",
+        ),
     ),
     "TD": (
+        CONNECTION,
         HonBinarySensorEntityDescription(
-            key="attributes.lastConnEvent.category",
-            name="Connection",
-            device_class=BinarySensorDeviceClass.CONNECTIVITY,
-            on_value="CONNECTED",
-            translation_key="connection",
+            key="remoteCtrValid",
+            name="Remote Control Enabled",
+            on_value=1,
+            icon="mdi:remote-tv",
+            translation_key="remote_control_enabled",
         ),
         HonBinarySensorEntityDescription(
             key="doorStatus",
@@ -126,13 +137,13 @@ BINARY_SENSORS: dict[str, tuple[HonBinarySensorEntityDescription, ...]] = {
         ),
     ),
     "OV": (
+        CONNECTION,
         HonBinarySensorEntityDescription(
-            key="attributes.lastConnEvent.category",
-            name="Connection",
-            device_class=BinarySensorDeviceClass.CONNECTIVITY,
-            on_value="CONNECTED",
-            icon="mdi:wifi",
-            translation_key="connection",
+            key="remoteCtrValid",
+            name="Remote Control Enabled",
+            on_value=1,
+            icon="mdi:remote-tv",
+            translation_key="remote_control_enabled",
         ),
         HonBinarySensorEntityDescription(
             key="attributes.parameters.onOffStatus",
@@ -142,15 +153,71 @@ BINARY_SENSORS: dict[str, tuple[HonBinarySensorEntityDescription, ...]] = {
             icon="mdi:power-cycle",
             translation_key="on",
         ),
+        HonBinarySensorEntityDescription(
+            key="attributes.parameters.preheatStatus",
+            name="Pre-Heat",
+            device_class=BinarySensorDeviceClass.RUNNING,
+            # The H6 ID25L5YTX's start command allows 0 and 2 (range 0-2,
+            # step 2); the oven that added this sensor reported 1
+            on_value=(1, 2),
+            icon="mdi:thermometer-chevron-up",
+            translation_key="pre_heat",
+        ),
+        HonBinarySensorEntityDescription(
+            key="tempStatus",
+            name="Temperature Reached",
+            device_class=BinarySensorDeviceClass.HEAT,
+            on_value=1,
+            icon="mdi:thermometer-check",
+            translation_key="temp_reached",
+        ),
+        HonBinarySensorEntityDescription(
+            key="lockStatus",
+            name="Child Lock",
+            device_class=BinarySensorDeviceClass.LOCK,
+            on_value=0,
+            icon="mdi:lock",
+            translation_key="child_lock",
+        ),
+        HonBinarySensorEntityDescription(
+            key="turnspitStatus",
+            name="Turnspit",
+            on_value=1,
+            icon="mdi:rotate-3d-variant",
+            translation_key="turnspit",
+        ),
+        HonBinarySensorEntityDescription(
+            key="steamStatus",
+            name="Steam Active",
+            on_value=1,
+            icon="mdi:weather-fog",
+            translation_key="steam_active",
+        ),
+        HonBinarySensorEntityDescription(
+            key="descalingRequiredStatus",
+            name="Descaling Required",
+            device_class=BinarySensorDeviceClass.PROBLEM,
+            on_value=1,
+            icon="mdi:alert-circle",
+            translation_key="descaling_required",
+        ),
+        HonBinarySensorEntityDescription(
+            key="connectionStatusEmployedProbe1",
+            name="Meat Probe Connected",
+            device_class=BinarySensorDeviceClass.CONNECTIVITY,
+            on_value=1,
+            icon="mdi:thermometer-probe",
+            translation_key="probe_connected",
+        ),
     ),
     "IH": (
+        CONNECTION,
         HonBinarySensorEntityDescription(
-            key="attributes.lastConnEvent.category",
-            name="Connection",
-            device_class=BinarySensorDeviceClass.CONNECTIVITY,
-            on_value="CONNECTED",
-            icon="mdi:wifi",
-            translation_key="connection",
+            key="remoteCtrValid",
+            name="Remote Control Enabled",
+            on_value=1,
+            icon="mdi:remote-tv",
+            translation_key="remote_control_enabled",
         ),
         HonBinarySensorEntityDescription(
             key="attributes.parameters.onOffStatus",
@@ -199,12 +266,13 @@ BINARY_SENSORS: dict[str, tuple[HonBinarySensorEntityDescription, ...]] = {
             icon="mdi:spray-bottle",
             translation_key="rinse_aid",
         ),
+        CONNECTION,
         HonBinarySensorEntityDescription(
-            key="attributes.lastConnEvent.category",
-            name="Connection",
-            device_class=BinarySensorDeviceClass.CONNECTIVITY,
-            on_value="CONNECTED",
-            translation_key="connection",
+            key="remoteCtrValid",
+            name="Remote Control Enabled",
+            on_value=1,
+            icon="mdi:remote-tv",
+            translation_key="remote_control_enabled",
         ),
         HonBinarySensorEntityDescription(
             key="doorStatus",
@@ -212,6 +280,24 @@ BINARY_SENSORS: dict[str, tuple[HonBinarySensorEntityDescription, ...]] = {
             device_class=BinarySensorDeviceClass.DOOR,
             on_value=1,
             translation_key="door_open",
+        ),
+        HonBinarySensorEntityDescription(
+            key="addDishStatus",
+            translation_key="add_dish",
+            icon="mdi:silverware-fork-knife",
+            on_value=1,
+        ),
+        HonBinarySensorEntityDescription(
+            key="lastCycleSavingStatus",
+            translation_key="last_cycle_saving",
+            icon="mdi:leaf",
+            on_value=1,
+        ),
+        HonBinarySensorEntityDescription(
+            key="tabStatus",
+            translation_key="detergent_tab",
+            icon="mdi:cube",
+            on_value=1,
         ),
     ),
     "AC": (
@@ -227,8 +313,56 @@ BINARY_SENSORS: dict[str, tuple[HonBinarySensorEntityDescription, ...]] = {
             name="Ch2O Cleaning",
             on_value=1,
         ),
+        HonBinarySensorEntityDescription(
+            key="defrostStatus",
+            name="Defrost Status",
+            icon="mdi:snowflake-melt",
+            on_value=1,
+        ),
+    ),
+    "WH": (
+        HonBinarySensorEntityDescription(
+            key="onOffStatus",
+            name="Power State",
+            icon="mdi:power-standby",
+            device_class=BinarySensorDeviceClass.POWER,
+            on_value=1,
+            translation_key="power-state",
+        ),
+    ),
+    "HW": (
+        HonBinarySensorEntityDescription(
+            key="onOffStatus",
+            name="Power State",
+            icon="mdi:power-standby",
+            device_class=BinarySensorDeviceClass.POWER,
+            on_value=1,
+            translation_key="power-state",
+        ),
+        HonBinarySensorEntityDescription(
+            key="compressorHeatingCurrentStatus",
+            name="Compressor Heating",
+            icon="mdi:heat-pump",
+            device_class=BinarySensorDeviceClass.RUNNING,
+            on_value=1,
+        ),
+        HonBinarySensorEntityDescription(
+            key="electricHeatingCurrentStatus",
+            name="Electric Heating",
+            icon="mdi:heating-coil",
+            device_class=BinarySensorDeviceClass.RUNNING,
+            on_value=1,
+        ),
+        HonBinarySensorEntityDescription(
+            # The cycle running; "sterilizationStatus" is the setting that allows it
+            key="sterilizationCurrentStatus",
+            name="Sterilization",
+            icon="mdi:bacteria",
+            on_value=1,
+        ),
     ),
     "REF": (
+        CONNECTION,
         HonBinarySensorEntityDescription(
             key="quickModeZ1",
             name="Super Cool",
@@ -299,12 +433,13 @@ BINARY_SENSORS: dict[str, tuple[HonBinarySensorEntityDescription, ...]] = {
             key="attributes.parameters.onOffStatus",
             name="On",
             device_class=BinarySensorDeviceClass.RUNNING,
-            on_value="1",
+            on_value=1,
             icon="mdi:power-cycle",
             translation_key="on",
         ),
     ),
     "FRE": (
+        CONNECTION,
         HonBinarySensorEntityDescription(
             key="quickModeZ1",
             name="Super Cool",
@@ -353,16 +488,7 @@ class HonBinarySensorEntity(HonEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return bool(
-            self._device.get(self.entity_description.key, "")
-            == self.entity_description.on_value
-        )
-
-    @callback
-    def _handle_coordinator_update(self, update: bool = True) -> None:
-        self._attr_native_value = (
-            self._device.get(self.entity_description.key, "")
-            == self.entity_description.on_value
-        )
-        if update:
-            self.async_write_ha_state()
+        attr = self._device.get(self.entity_description.key, None)
+        value = attr.value if hasattr(attr, "value") else attr
+        on_value = self.entity_description.on_value
+        return value in on_value if isinstance(on_value, tuple) else value == on_value

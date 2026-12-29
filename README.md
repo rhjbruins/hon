@@ -1,31 +1,81 @@
-# Haier hOn
-[![hacs_badge](https://img.shields.io/badge/hacs-Default-41BDF5.svg)](https://hacs.xyz)
-[![GitHub](https://img.shields.io/github/license/Andre0512/hon?color=red)](https://github.com/Andre0512/hon/blob/main/LICENSE)
-[![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/Andre0512/hon/python_check.yml?branch=main&label=checks)](https://github.com/Andre0512/hon/actions/workflows/python_check.yml)
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-donate-orange.svg)](https://www.buymeacoffee.com/andre0512)  
-[![GitHub release (latest by date)](https://img.shields.io/github/v/release/Andre0512/hon?color=green)](https://github.com/Andre0512/hon/releases/latest)
-[![GitHub all releases](https://img.shields.io/github/downloads/Andre0512/hon/latest/total?color=blue&label=downloads)](https://tooomm.github.io/github-release-stats/?username=Andre0512&repository=hon)
-[![GitHub all releases](https://img.shields.io/github/downloads/Andre0512/hon/total?color=blue&label=total%20downloads)](https://tooomm.github.io/github-release-stats/?username=Andre0512&repository=hon)
+# Haier hOn Revived
+
+[![Marketplace custom repository](https://img.shields.io/badge/Marketplace-custom%20repository-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/#custom-repositories)
+[![GitHub release (latest by date)](https://img.shields.io/github/v/release/corautem/hon-revived?color=green)](https://github.com/corautem/hon-revived/releases/latest)
+[![GitHub latest release](https://img.shields.io/github/downloads/corautem/hon-revived/latest/total?color=blue&label=downloads)](https://tooomm.github.io/github-release-stats/?username=corautem&repository=hon-revived)
+[![GitHub all releases](https://img.shields.io/github/downloads/corautem/hon-revived/total?color=blue&label=total%20downloads)](https://tooomm.github.io/github-release-stats/?username=corautem&repository=hon-revived)
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/corautem) [![Sponsor me on GitHub](assets/github-sponsors.svg)](https://github.com/sponsors/corautem)
 
 ---
 
-Home Assistant integration for [Haier's mobile app hOn](https://hon-smarthome.com/) based on [pyhOn](https://github.com/Andre0512/pyhon).
+Home Assistant integration for [Haier's mobile app hOn](https://hon-smarthome.com/). 
+
+It is an attempt to try to maintain an awesome integration created originally by [Andre0512](https://github.com/Andre0512).
+
+> [!NOTE]
+> This is [corautem](https://github.com/corautem)'s fork of [mmalolepszy/hon-revived](https://github.com/mmalolepszy/hon-revived). It is synced with upstream and carries changes that upstream has not merged yet. It uses the same `hon` domain and the same entity unique IDs, so you can switch between this fork and upstream in the Marketplace (HACS before Home Assistant 2026.11) and keep your entities, history and automations.
+>
+> Changes compared with upstream v0.22.0:
+> - Oven meat probe battery, signal and connection entities. Battery and signal keep their values while the probe charges in its holder, and the probe temperature shows unknown there instead of 0 °C.
+> - When hOn stops accepting the saved password, Home Assistant asks for the new one. Upstream fails to load until the integration is removed and added again.
+> - Pressing "Show Device Info" on an oven with assisted cooking no longer crashes Home Assistant. pyhon tried to list all 10 billion values of the `assistedCookingSession` setting and ran out of memory.
+> - "Create Data Archive" offers its zip through a signed link that appears only in Home Assistant and expires after 10 minutes. Upstream saves the zip under `/local/`, which Home Assistant serves to anyone, without a login and without expiry.
+> - "Show Device Info" masks the Haier customer number (`sfPersonAccountId`, which the camera repeats as its `userId`), the account ID, the phone ID and the appliance's name. pyhon-revived 0.22.0 masks them in diagnostics and the data archive, but not in the YAML that "Show Device Info" shows.
+> - Sensors show codes missing from their value list instead of failing to update. Empty values and the -38 °C that some fridges report without a reading show as unknown.
+> - The oven's Pre-Heat sensor also turns on at 2, the value the H6 ID25L5YTX uses for preheat. Upstream turns it on only at 1.
+> - An oven's "Program duration", "Target temperature" and "Probe Target Temperature" also change the program that is cooking, not only the next start. The duration is the whole cooking time, so a change from 40 to 45 minutes adds 5. "Probe Target Temperature" is available while the probe is connected.
+> - pyhon limited an oven's settings to the range of the program started from Home Assistant, often a single value, so other values failed. Ovens now keep their own range.
+> - The oven programs "Defrost" and "Low Temperature Cooking" are hidden on ovens where hOn marks them as not visible (`remoteVisible` 0). It listed both for an oven that doesn't have them, and neither started there. If your oven has one of them and it is missing from the list, please report it.
+> - Choosing a program or a temperature on an oven's climate card no longer starts the oven. The next start uses them, and the Oven switch or the heat mode sends it. Choose the program first, because each program has its own temperature and duration. Upstream starts the oven as soon as a program is chosen there. The card also shows whether the oven is preheating, heating or idle.
+> - Grill programs such as "Super Grill" take a level from 1 to 5, which upstream shows as 1 to 5 °C. "Target temperature" shows the level without a unit and sets it before the start. The climate card shows no target temperature for these programs.
+> - The Oven switch is on only while the oven has a program. Upstream also shows it on when the oven is only out of standby, and then it can't be switched on to start one.
+> - Fixes for the air purifier "On" sensor and for AC units without an on/off setting (AD50, AD71).
+> - Water heater support ([#47](https://github.com/mmalolepszy/hon-revived/pull/47)) and the washing machine program code sensor ([#54](https://github.com/mmalolepszy/hon-revived/pull/54)) from open upstream pull requests.
+> - Heat pump water heaters (hOn type `HW`, such as the Haier HP80M8-9) get sensors for the water temperature, the target temperature, the mode, the remaining water level in per cent, the energy used by the heat pump and by the electric heater, the heat produced, errors, power, compressor heating, electric heating and a running sterilisation cycle. A mode select and a target temperature number control the heater. Choosing a mode also switches the heater on, and the target temperature can be changed only while the heater is on. Holiday mode is shown but is switched on in the hOn app, because the heater ignores it without dates. A water heater entity (added in [rhjbruins's fork](https://github.com/rhjbruins/hon)) combines both and also switches the heater on and off. The integration can't start a boost or change the eco schedule. Upstream creates only the two diagnostic buttons for them.
+> - A start from Home Assistant tells the oven to use the meat probe when it is connected and the program has a probe target. pyhon always told it to cook without the probe. Connect the probe at the oven first: the integration can't connect it.
+> - Requires Home Assistant 2026.11.0 or newer. On an older version, hOn shows a message under **Settings** > **System** > **Repairs** and does not load. Release v0.19.2.6 is the last for Home Assistant 2026.7 to 2026.10.
+>
+> Report problems with this fork in [its issue tracker](https://github.com/corautem/hon-revived/issues).
 
 ---
 
+## Maintenance
 
-[![Supported Languages](https://img.shields.io/badge/Languages-28-royalblue)](https://github.com/Andre0512/hon#supported-languages)
-[![Supported Appliances](https://img.shields.io/badge/Appliances-11-forestgreen)](https://github.com/Andre0512/hon#supported-appliances)
-[![Supported Models](https://img.shields.io/badge/Models-134-yellowgreen)](https://github.com/Andre0512/hon#supported-appliances)
-[![Supported Entities](https://img.shields.io/badge/Entities-320-crimson)](https://github.com/Andre0512/hon#supported-appliances)
+This fork is maintained in limited spare time. It takes on:
+- new upstream releases, merged and tested on the newest Home Assistant;
+- crashes that stop the integration from loading, and changes that new Home Assistant releases require;
+- privacy and security fixes.
 
-## Takedown Story
-Haier sent a takedown notice and threatened legal action. The community started a big riot and called for a Haier boycott, the repository was forked over 2000+ times to make the code undeletable. Haier starts a dialog to find a joint solution. Read all about it here:  
-- [Timeline of events](https://github.com/Andre0512/hon/blob/main/takedown_timeline.md)
-- [Takedown FAQs](https://github.com/Andre0512/hon/blob/main/takedown_faq.md)
-- [Main discussion](https://github.com/Andre0512/hon/issues/147)
-- [Summary video](https://www.youtube.com/watch?v=ayG7o74kdbc)
-- [Haier's Statement](https://github.com/Andre0512/hon/issues/147#issuecomment-1923622715)
+A test against the newest Home Assistant release runs every week, so Home Assistant's changes show up before they break the integration. New appliances and features are added when they come as a pull request with tests or with the appliance's data (see [Contribute](#contribute)). Bug reports made with the [bug report form](https://github.com/corautem/hon-revived/issues/new/choose) have the details needed to fix them, and are fixed first.
+
+## Installation
+**Method 1: Marketplace**, built into Home Assistant from 2026.11
+1. Go to **Settings** > **Marketplace** and select **Add from link** in the upper-right corner.
+2. Enter `https://github.com/corautem/hon-revived` and select **Add**. The first time you add a repository, the Marketplace asks you to connect GitHub.
+3. Open **Haier hOn Revived** in the list and select **Install**. The setup page of the integration opens when the installation is complete.
+
+<details>
+<summary>Home Assistant 2026.7 to 2026.10: HACS</summary>
+
+Release v0.19.2.6 is the last for these Home Assistant releases.
+
+1. Add https://github.com/corautem/hon-revived with the category "integration" as a custom repository in HACS.
+2. Install release v0.19.2.6 in HACS.
+3. Restart Home Assistant.
+
+</details>
+
+**Method 2:**
+1. Manually copy `hon` folder from [latest release](https://github.com/corautem/hon-revived/releases/latest) to `config/custom_components` folder.
+2. Restart Home Assistant
+
+## Configuration
+
+**Method 1**: [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=hon)
+
+**Method 2**: Settings > Devices & Services > Add Integration > **Haier hOn Revived**  
+
+_If the integration is not in the list, you need to clear the browser cache._
 
 ## Supported Appliances
 _Click to expand..._
@@ -304,14 +354,14 @@ Support has been confirmed for these **2 models**, but many more will work. Plea
 | --- | --- | --- | --- |
 | Oven | `thermometer` | `climate` | `settings.tempSel` |
 | Oven | `toaster-oven` | `switch` | `startProgram` / `stopProgram` |
+| Program Duration | `timelapse` | `number` | `startProgram.prTime` / `settings.prTime` |
+| Target Temperature | `thermometer` | `number` | `startProgram.tempSel` / `settings.tempSel` |
 #### Configs
 | Name | Icon | Entity | Key |
 | --- | --- | --- | --- |
 | Delay time | `timer-plus` | `number` | `startProgram.delayTime` |
 | Preheat | `thermometer-chevron-up` | `switch` | `startProgram.preheatStatus` |
 | Program |  | `select` | `startProgram.program` |
-| Program Duration | `timelapse` | `number` | `startProgram.prTime` |
-| Target Temperature | `thermometer` | `number` | `startProgram.tempSel` |
 #### Sensors
 | Name | Icon | Entity | Key |
 | --- | --- | --- | --- |
@@ -733,22 +783,73 @@ Support has been confirmed for these **44 models**, but many more will work. Ple
 
 </details>
 
+<details>
+<summary>Water Heater</summary>
 
-## Installation
-**Method 1:** [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Andre0512&repository=hon&category=integration)
+### Supported Water Heater models
+Support has been confirmed for these **1 models**, but many more will work. Please add already supported devices [with this form to complete the list](https://forms.gle/bTSD8qFotdZFytbf8).
 
-**Method 2:** [HACS](https://hacs.xyz/) > Integrations > Add Integration > **Haier hOn** > Install  
+#### Haier
+- ES80V-F7
 
-**Method 3:** Manually copy `hon` folder from [latest release](https://github.com/Andre0512/hon/releases/latest) to `config/custom_components` folder.
+### Water Heater Entities
+#### Controls
+| Name | Icon | Entity | Key |
+| --- | --- | --- | --- |
+| Mode | `information` | `select` | `settings.machMode` |
+| Power | `power-standby` | `switch` | `startProgram` / `stopProgram` |
+| Target Temperature | `thermometer` | `number` | `settings.tempSel` |
+#### Sensors
+| Name | Icon | Entity | Key |
+| --- | --- | --- | --- |
+| Anode Maintenance Status |  | `sensor` | `anodeMaintenanceStatus` |
+| Heating Status |  | `sensor` | `heatingStatus` |
+| Mode | `information` | `sensor` | `machMode` |
+| Power State | `power-standby` | `binary_sensor` | `onOffStatus` |
+| Smart Test Status |  | `sensor` | `smartTestStatus` |
+| Tank Maintenance Status |  | `sensor` | `tankMaintenanceStatus` |
+| Target Temperature | `thermometer` | `sensor` | `tempSel` |
+| Temp Z1 |  | `sensor` | `tempZ1` |
+| Temp Z2 |  | `sensor` | `tempZ2` |
+| Temperature |  | `sensor` | `temp` |
 
-_Restart Home Assistant_
 
-## Configuration
+</details>
 
-**Method 1**: [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=hon)
+<details>
+<summary>Heat Pump Water Heater</summary>
 
-**Method 2**: Settings > Devices & Services > Add Integration > **Haier hOn**  
-_If the integration is not in the list, you need to clear the browser cache._
+### Heat Pump Water Heater models
+Reported by owners. The controls are tested on the HP80M8-9 only.
+
+#### Haier
+- HP80M8-9
+
+### Heat Pump Water Heater Entities
+#### Controls
+| Name | Icon | Entity | Key |
+| --- | --- | --- | --- |
+| Mode | `information` | `select` | `startProgram.program` |
+| Target Temperature | `thermometer` | `number` | `startProgram.tempSel` |
+
+#### Sensors
+| Name | Icon | Entity | Key |
+| --- | --- | --- | --- |
+| Compressor Heating | `heat-pump` | `binary_sensor` | `compressorHeatingCurrentStatus` |
+| Electric Heater Energy |  | `sensor` | `energyConsumptionYearEc` |
+| Electric Heating | `heating-coil` | `binary_sensor` | `electricHeatingCurrentStatus` |
+| Error | `math-log` | `sensor` | `errors` |
+| Heat Produced |  | `sensor` | `accumulatedHeatYear` |
+| Heat Pump Energy |  | `sensor` | `energyConsumptionYearCp` |
+| Mode | `information` | `sensor` | `machMode` |
+| Power State | `power-standby` | `binary_sensor` | `onOffStatus` |
+| Remaining Water Level | `water` | `sensor` | `remainingWaterLevel` |
+| Sterilization | `bacteria` | `binary_sensor` | `sterilizationCurrentStatus` |
+| Target Temperature | `thermometer` | `sensor` | `tempSel` |
+| Temperature |  | `sensor` | `temp` |
+
+
+</details>
 
 ## Supported Languages
 Translation of internal names like programs are available for all languages which are official supported by the hOn app:
@@ -782,7 +883,7 @@ Translation of internal names like programs are available for all languages whic
 * 🇺🇦 Ukrainian
 
 ## Compatibility
-Haier offers different apps for different markets. Some appliances are compatible with more than one app. This integration only supports appliances that can be controlled via hOn. Please download the hOn app and check compatibility before you open an issue.   
+Haier offers different apps for different markets. Some appliances are compatible with more than one app. This integration only supports appliances that can be controlled via hOn. Please download the hOn app and check compatibility before you open an issue. 
 The apps on this (incomplete) list have been requested so far:
 
 | App             | Main Market   | Supported                               | Alternative                                                                     |
@@ -796,71 +897,26 @@ The apps on this (incomplete) list have been requested so far:
 | Haier Evo       | Russia        | :x:                                     |                                                                                 |
 
 ## Contribute
-Any kind of contribution is welcome!
+Pull requests to this fork are welcome. A pull request is quickest to review when it:
+- fixes or adds one thing, and names the appliance and model it was tested with;
+- adds a test in `tests/`, or the appliance's data from [hon-test-data](https://github.com/mmalolepszy/hon-test-data);
+- passes the checks that CI runs: `black --check .`, `flake8`, `mypy -p custom_components.hon` and `pytest`.
 
+Changes that help every user can also go to [upstream hon-revived](https://github.com/mmalolepszy/hon-revived).
 
-| Please add your appliances data to our [hon-test-data collection](https://github.com/Andre0512/hon-test-data). <br/>This helps us to develop new features and not to break compatibility in newer versions. |
+| Please add your appliances data to our [hon-test-data collection](https://github.com/mmalolepszy/hon-test-data). <br/>This helps us to develop new features and not to break compatibility in newer versions. |
 |-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 
-
-### Read out device data
-If you want to make a request for adding new appliances or additional attributes and don't want to use the command line, here is how you can read out your device data.
-For every device exists a button under diagnostics which can be used to log all info of your appliance.
-1. Press the button to create a notification
-2. Open home assistant notifications and copy the message (Crtl+A, Ctrl+C)
-### Add appliances or additional attributes
-1. Install [pyhOn](https://github.com/Andre0512/pyhOn)
-   ```commandline
-    $ pip install pyhOn
-    ```
-2. Use the command line tool to read out all appliance data from your account
-    ```commandline
-    $ pyhOn
-    User for hOn account: user.name@example.com
-    Password for hOn account: ********
-    ========== WM - Washing Machine ==========
-    commands:
-      pauseProgram: pauseProgram command
-      resumeProgram: resumeProgram command
-      startProgram: startProgram command
-      stopProgram: stopProgram command
-    data:
-      actualWeight: 0
-      airWashTempLevel: 0
-      airWashTime: 0
-      antiAllergyStatus: 0
-      ...
-    ```
-3. Fork this repository and clone it to your local machine
-4. Add the keys of the attributes you'd like to have as `EntityDescription` into this Repository  
-   _Example: Add pause button_
-    ```python
-    BUTTONS: dict[str, tuple[ButtonEntityDescription, ...]] = {
-        "WM": (                        # WM is the applianceTypeName
-            ButtonEntityDescription(
-                key="pauseProgram",    # key from pyhOn
-                name="Pause Program",  # name in home assistant
-                icon="mdi:pause",      # icon in home assistant
-                ...
-            ),
-        ...
-    ```
-5. Create a [pull request](https://github.com/Andre0512/hon/pulls)
-
-#### Tips and Tricks
-- If you want to have some states humanreadable, have a look at the `translation_key` parameter of the `EntityDescription`.
-- If you need to implement some more logic, create a pull request to the underlying library. There we collect special requirements in the `appliances` directory.
-- Use [pyhOn's translate command](https://github.com/Andre0512/pyhOn#translation) to read out the official translations
-
-## Special Thanks
-- to [@alexandre-leites](https://github.com/alexandre-leites), [@MiguelAngelLV](https://github.com/MiguelAngelLV) and [@drudgebg](https://github.com/drudgebg) for contributing early to this project and adding new integrations.
-- to [gvigroux/hon](https://github.com/gvigroux/hon), [signalize/hon-app-research](https://github.com/signalize/hon-app-research) and [slegars56/hon](https://github.com/slegars56/hon) for inspiring me to do this integration and for doing pioneer work on the hOn api.
-- to everyone who contributed, created an issue, gave this repo a star, and used this integration.
-- to the patience of my girlfriend as I work on this integration.
+## Useful Links
+* [This fork on GitHub](https://github.com/corautem/hon-revived)
+* [Release notes](https://github.com/corautem/hon-revived/releases)
+* [Issues](https://github.com/corautem/hon-revived/issues)
+* [Upstream hon-revived](https://github.com/mmalolepszy/hon-revived), the source of this fork
+* [pyhon-revived](https://github.com/mmalolepszy/pyhon-revived), the library the integration uses
 
 ## Support
-If you find this project helpful and would like to support its development, you can buy me a coffee! ☕
+If this fork is useful to you, a star on GitHub (the Star button at the top of the repository page) helps other people find it. If you'd like to support the work on the fork, you can do so through [GitHub Sponsors](https://github.com/sponsors/corautem) or on [Ko-fi](https://ko-fi.com/corautem).
 
-[!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/andre0512)
+The fork adds its fixes on top of [hon-revived](https://github.com/mmalolepszy/hon-revived) by mmalolepszy, which continues the hOn integration that [Andre0512](https://github.com/Andre0512) created. To support that work, use mmalolepszy's [Buy Me a Coffee page](https://www.buymeacoffee.com/mmalolepszy).
 
-Don't forget to star the repository if you found it useful! ⭐
+- **Bugs, questions and feature ideas for this fork:** [its issue tracker](https://github.com/corautem/hon-revived/issues).

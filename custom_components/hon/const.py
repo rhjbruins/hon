@@ -9,6 +9,11 @@ from homeassistant.components.climate import (
 DOMAIN: str = "hon"
 MOBILE_ID: str = "homassistant"
 CONF_REFRESH_TOKEN = "refresh_token"
+CONF_INTEGRATION = "integration"
+INTEGRATION = "hon_revived"
+
+# Zone temperature some fridges report when no reading is available
+ZONE_TEMP_UNAVAILABLE: int = -38
 
 PLATFORMS: list[str] = [
     "sensor",
@@ -21,6 +26,7 @@ PLATFORMS: list[str] = [
     "fan",
     "light",
     "lock",
+    "water_heater",
 ]
 
 APPLIANCES: dict[str, str] = {
@@ -30,6 +36,7 @@ APPLIANCES: dict[str, str] = {
     "DW": "Dish Washer",
     "FRE": "Freezer",
     "HO": "Hood",
+    "HW": "Heat Pump Water Heater",
     "IH": "Induction Hob",
     "MW": "Microwave",
     "OV": "Oven",
@@ -38,7 +45,6 @@ APPLIANCES: dict[str, str] = {
     "TD": "Tumble Dryer",
     "WC": "Wine Cellar",
     "WD": "Washer Dryer",
-    "HW": "HotWater Boiler",
     "WH": "Water Heater",
     "WM": "Washing Machine",
 }
@@ -127,6 +133,25 @@ WASHING_PR_PHASE: dict[int, str] = {
     25: "washing",
     26: "heating",
     27: "washing",
+}
+
+# Numeric program code (prCode) -> slug, resolved to a name via the
+# "program_code" translation. Community-curated; unmapped codes fall back
+# to the raw numeric code (see get_readable()).
+WASHING_PROGRAM_CODES: dict[int, str] = {
+    38: "keep_fresh",
+    70: "mix",
+    71: "drum_clean",
+    74: "spin",
+    115: "cottons",
+    124: "smart",
+    128: "wool",
+    129: "duvet",
+    130: "synthetics",
+    131: "sportswear",
+    132: "baby_care",
+    135: "cottons_20",
+    136: "eco_40_60",
 }
 
 MACH_MODE: dict[int, str] = {
@@ -294,4 +319,18 @@ AC_POSITION_VERTICAL = {
     6: "position_4",
     7: "position_5",
     8: "swing",
+}
+
+WH_MACH_MODE: dict[int, str] = {
+    1: "eco",
+    2: "max",
+    3: "bps",
+}
+
+# The machMode each program of an HP80M8-9 sends (fork issue #3)
+HW_MACH_MODE: dict[int, str] = {
+    1: "auto",
+    2: "eco",
+    3: "elec",
+    4: "vac",
 }

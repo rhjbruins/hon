@@ -1,6 +1,6 @@
 {
-    "name": "Haier hOn",
-    "homeassistant": "2024.2.0",
+    "name": "Haier hOn Revived",
+    "homeassistant": "2026.11.0",
     "zip_release": true,
     "filename": "haier_hon.zip"
 }
