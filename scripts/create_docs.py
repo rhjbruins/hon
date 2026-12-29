@@ -16,9 +16,9 @@ from custom_components.hon.climate import CLIMATES
 from custom_components.hon.fan import FANS
 from custom_components.hon.light import LIGHTS
 from custom_components.hon.lock import LOCKS
-from custom_components.hon.number import NUMBERS
+from custom_components.hon.number import NUMBERS, HonOvenNumberEntityDescription
 from custom_components.hon.select import SELECTS
-from custom_components.hon.sensor import SENSORS
+from custom_components.hon.sensor_descriptions import SENSORS
 from custom_components.hon.switch import (
     SWITCHES,
     HonControlSwitchEntityDescription,
@@ -60,6 +60,7 @@ def get_entites():
                     if entity.key.startswith("settings")
                     or isinstance(entity, HonSwitchEntityDescription)
                     or isinstance(entity, HonControlSwitchEntityDescription)
+                    or isinstance(entity, HonOvenNumberEntityDescription)
                     or entity_type in ["button", "climate", "lock", "light", "fan"]
                     else "sensor"
                 )
@@ -120,4 +121,3 @@ if __name__ == "__main__":
     models = get_models()
     text = generate_text(entities, models)
     update_readme(text, entities, models)
-    update_readme(text, entities, models, "info.md")

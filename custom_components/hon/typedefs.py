@@ -24,12 +24,13 @@ if TYPE_CHECKING:
         HonConfigSelectEntityDescription,
         HonSelectEntityDescription,
     )
-    from .sensor import (
+    from .entity_descriptions import (
         HonSensorEntityDescription,
         HonConfigSensorEntityDescription,
     )
     from .switch import (
         HonControlSwitchEntityDescription,
+        HonControlWhSwitchEntityDescription,
         HonSwitchEntityDescription,
         HonConfigSwitchEntityDescription,
     )
@@ -43,6 +44,7 @@ HonButtonType = Union[
 HonEntityDescription = Union[
     "HonBinarySensorEntityDescription",
     "HonControlSwitchEntityDescription",
+    "HonControlWhSwitchEntityDescription",
     "HonSwitchEntityDescription",
     "HonConfigSwitchEntityDescription",
     "HonSensorEntityDescription",

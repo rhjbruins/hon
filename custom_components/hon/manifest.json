@@ -1,15 +1,23 @@
 {
   "domain": "hon",
-  "name": "Haier hOn",
+  "name": "Haier hOn Revived",
+  "categories": ["appliances_cleaning", "climate.heat_pumps_air_conditioning"],
   "codeowners": [
-    "@Andre0512", "@galvani"
+    "@corautem"
   ],
   "config_flow": true,
-  "documentation": "https://github.com/Andre0512/hon/",
-  "iot_class": "cloud_push",
-  "issue_tracker": "https://github.com/galvani/hon/issues",
-  "requirements": [
-    "pyhOn==0.17.5"
+  "dependencies": [
+    "http"
   ],
-  "version": "0.14.1"
+  "documentation": "https://github.com/corautem/hon-revived",
+  "integration_type": "hub",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/corautem/hon-revived/issues",
+  "loggers": [
+    "pyhon_ha"
+  ],
+  "requirements": [
+    "pyhon-revived==0.22.0"
+  ],
+  "version": "0.22.0.1"
 }

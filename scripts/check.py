@@ -2,7 +2,6 @@
 import sys
 from pathlib import Path
 
-
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -14,7 +13,7 @@ from custom_components.hon.light import LIGHTS
 from custom_components.hon.lock import LOCKS
 from custom_components.hon.number import NUMBERS
 from custom_components.hon.select import SELECTS
-from custom_components.hon.sensor import SENSORS
+from custom_components.hon.sensor_descriptions import SENSORS
 from custom_components.hon.switch import SWITCHES
 from custom_components.hon.water_heater import WATER_HEATERS
 

@@ -6,14 +6,16 @@ from dataclasses import dataclass
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature, UnitOfTime, REVOLUTIONS_PER_MINUTE
-from homeassistant.core import callback, HomeAssistant
+from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.core import HomeAssistant
 
 from . import const
 from .const import DOMAIN
 from .entity import HonEntity
-from .util import unique_entities, get_readable
+from .util import unique_entities, get_readable, start_heat_pump_water_heater
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -21,6 +23,12 @@ _LOGGER = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class HonSelectEntityDescription(SelectEntityDescription):
     option_list: dict[int, str] | None = None
+    send_key_only: bool = False
+
+
+@dataclass(frozen=True)
+class HonHeatPumpWaterHeaterSelectEntityDescription(HonSelectEntityDescription):
+    pass
 
 
 @dataclass(frozen=True)
@@ -184,6 +192,24 @@ SELECTS: dict[str, tuple[SelectEntityDescription, ...]] = {
             translation_key="mode",
         ),
     ),
+    "WH": (
+        HonSelectEntityDescription(
+            key="settings.machMode",
+            name="Mode",
+            send_key_only=True,
+            icon="mdi:information",
+            option_list=const.WH_MACH_MODE,
+            translation_key="mach_modes_wh",
+        ),
+    ),
+    "HW": (
+        HonHeatPumpWaterHeaterSelectEntityDescription(
+            key="startProgram.program",
+            name="Mode",
+            icon="mdi:information",
+            translation_key="mach_modes_hw",
+        ),
+    ),
     "FRE": (
         HonConfigSelectEntityDescription(
             key="startProgram.program",
@@ -218,7 +244,11 @@ async def async_setup_entry(
         for description in SELECTS.get(device.appliance_type, []):
             if description.key not in device.available_settings:
                 continue
-            if isinstance(description, HonSelectEntityDescription):
+            if isinstance(description, HonHeatPumpWaterHeaterSelectEntityDescription):
+                entity = HonHeatPumpWaterHeaterSelectEntity(
+                    hass, entry, device, description
+                )
+            elif isinstance(description, HonSelectEntityDescription):
                 entity = HonSelectEntity(hass, entry, device, description)
             elif isinstance(description, HonConfigSelectEntityDescription):
                 entity = HonConfigSelectEntity(hass, entry, device, description)
@@ -270,7 +300,7 @@ class HonConfigSelectEntity(HonEntity, SelectEntity):
         self._attr_options = self.options
         self._attr_current_option = self.current_option
         if update:
-            self.async_write_ha_state()
+            self.schedule_update_ha_state()
 
     @property
     def available(self) -> bool:
@@ -312,9 +342,11 @@ class HonSelectEntity(HonEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         setting = self._device.settings[self.entity_description.key]
         setting.value = self._option_to_number(option, setting.values)
-        command = self.entity_description.key.split(".")[0]
-        await self._device.commands[command].send()
-        if command != "settings":
+        command, parameter = self.entity_description.key.split(".")
+        if command == "settings":
+            await self._device.commands[command].send_specific([parameter])
+        else:
+            await self._device.commands[command].send()
             self._device.sync_command(command, "settings")
         self.coordinator.async_set_updated_data({})
 
@@ -333,4 +365,27 @@ class HonSelectEntity(HonEntity, SelectEntity):
         self._attr_options = self.options
         self._attr_current_option = self.current_option
         if update:
-            self.async_write_ha_state()
+            self.schedule_update_ha_state()
+
+
+class HonHeatPumpWaterHeaterSelectEntity(HonSelectEntity):
+    """The mode of a heat pump water heater; choosing one also switches it on."""
+
+    @property
+    def current_option(self) -> str | None:
+        # The mode the heater reports. pyhon's own program is the one it sent
+        # last, and holiday mode after every start of Home Assistant.
+        try:
+            mode = const.HW_MACH_MODE.get(int(self._device.get("machMode")))
+        except (TypeError, ValueError):
+            return None
+        return mode if mode in self._attr_options else None
+
+    async def async_select_option(self, option: str) -> None:
+        if option == "vac":
+            # The heater ignores holiday mode sent without dates (issue #3)
+            raise HomeAssistantError(
+                "Holiday mode needs dates: switch it on in the hOn app"
+            )
+        await start_heat_pump_water_heater(self._device, mode=option)
+        self.coordinator.async_set_updated_data({})
