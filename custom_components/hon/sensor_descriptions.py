@@ -47,7 +47,7 @@ except ImportError:  # HA < 2026.7
     PARTS_PER_MILLION = CONCENTRATION_PARTS_PER_MILLION
 
 
-def _hw_water_level(device: HonAppliance) -> int | None:
+def hw_water_level(device: HonAppliance) -> int | None:
     """Percent of hot water left, as the hOn app shows it.
 
     Seen on an HP80M8-9 (fork issue #3): 12 is 100 % in the app and 11 is 91 %.
@@ -871,7 +871,7 @@ SENSORS: dict[str, tuple[SensorEntityDescription, ...]] = {
             icon="mdi:water",
             state_class=SensorStateClass.MEASUREMENT,
             native_unit_of_measurement=PERCENTAGE,
-            value_fn=_hw_water_level,
+            value_fn=hw_water_level,
         ),
         HonSensorEntityDescription(
             key="energyConsumptionYearCp",

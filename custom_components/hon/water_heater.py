@@ -24,6 +24,7 @@ from pyhon.parameter.range import HonParameterRange
 
 from .const import DOMAIN, HW_MACH_MODE
 from .entity import HonEntity
+from .sensor_descriptions import hw_water_level
 from .util import start_heat_pump_water_heater, switch_heat_pump_water_heater
 
 STATE_AUTO = "auto"
@@ -114,6 +115,16 @@ class HonWaterHeaterEntity(HonEntity, WaterHeaterEntity):
     def native_target_temperature(self) -> float | None:
         """Return the temperature the heater tries to reach."""
         return self._number("tempSel")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return what the dashboard card draws besides the temperatures."""
+        return {
+            "hot_water_level": hw_water_level(self._device),
+            "tank_volume": self._number("productVolume"),
+            "heat_pump_heating": self._number("compressorHeatingCurrentStatus") == 1,
+            "electric_heating": self._number("electricHeatingCurrentStatus") == 1,
+        }
 
     # Home Assistant before 2026.12
     if not TYPE_CHECKING and not hasattr(WaterHeaterEntity, "native_temperature_unit"):
