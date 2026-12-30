@@ -28,6 +28,7 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from . import dashboard_card
 from .const import (
     CONF_INTEGRATION,
     CONF_REFRESH_TOKEN,
@@ -87,6 +88,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     # Serves the zip of the "Create Data Archive" button
     if _pyhon_import_error is None:
         hass.http.register_view(HonDataArchiveView)
+    await dashboard_card.async_register_path(hass)
     return True
 
 
@@ -173,6 +175,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await async_migrate_entities(hass, entry)
     wine_cellar.async_prepare_devices(hass, entry, hon.appliances)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    if any(device.appliance_type == "HW" for device in hon.appliances):
+        await dashboard_card.async_add_card(hass)
 
     return True
 

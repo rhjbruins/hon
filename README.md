@@ -825,6 +825,17 @@ Reported by owners. The controls are tested on the HP80M8-9 only.
 #### Haier
 - HP80M8-9
 
+### Heat Pump Water Heater Card
+A dashboard card draws the tank with the water temperature and the hot water left. It comes with the integration: edit a dashboard, choose **Add card** and search for "hOn water heater". Refresh the browser if it isn't in the list after an update.
+
+![Heat pump water heater card](assets/water_heater_card.png)
+
+```yaml
+type: custom:hon-water-heater-card
+entity: water_heater.heater_water_heater
+name: Water heater # optional
+```
+
 ### Heat Pump Water Heater Entities
 #### Controls
 | Name | Icon | Entity | Key |

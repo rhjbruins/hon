@@ -462,3 +462,56 @@ async def test_eco_schedule_needs_eco_mode(
     with pytest.raises(HomeAssistantError):
         await set_schedule(hass, "01:00-05:00")
     assert not api.sent
+
+
+async def test_entity_has_what_the_card_draws(
+    hass: HomeAssistant, config_entry: MockConfigEntry, fake_hon: FakeHon
+) -> None:
+    # As an HP250M7-F9 reports them
+    api = HeaterApi(
+        remainingWaterLevel="10",
+        productVolume="250",
+        compressorHeatingCurrentStatus="1",
+        electricHeatingCurrentStatus="0",
+    )
+    await setup_heater(hass, config_entry, fake_hon, api)
+
+    attributes = hass.states.get(HEATER).attributes
+    assert attributes["hot_water_level"] == 83
+    assert attributes["tank_volume"] == 250
+    assert attributes["heat_pump_heating"] is True
+    assert attributes["electric_heating"] is False
+
+
+async def test_card_values_a_heater_does_not_report(
+    hass: HomeAssistant, config_entry: MockConfigEntry, fake_hon: FakeHon
+) -> None:
+    await setup_heater(hass, config_entry, fake_hon, HeaterApi())
+    attributes = hass.states.get(HEATER).attributes
+    assert attributes["hot_water_level"] is None
+    assert attributes["tank_volume"] is None
+
+
+@pytest.mark.parametrize("with_heater", [True, False])
+async def test_card_is_loaded_only_with_a_heater(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    fake_hon: FakeHon,
+    hass_client_no_auth: Any,
+    with_heater: bool,
+) -> None:
+    hass.config.components.add("frontend")
+    with patch("custom_components.hon.dashboard_card.add_extra_js_url") as add_url:
+        if with_heater:
+            await setup_heater(hass, config_entry, fake_hon, HeaterApi())
+        else:
+            config_entry.add_to_hass(hass)
+            assert await hass.config_entries.async_setup(config_entry.entry_id)
+    urls = [args.args[1] for args in add_url.call_args_list]
+    assert len(urls) == with_heater
+
+    client = await hass_client_no_auth()
+    for url in urls:
+        response = await client.get(url)
+        assert response.status == 200
+        assert "hon-water-heater-card" in await response.text()
